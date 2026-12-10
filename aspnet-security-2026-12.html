@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026년 12월 MS ASP.NET 보안 취약점 정리 및 조치 가이드</title>
+<style>
+  :root{
+    --bg:#f7f7f5; --card:#ffffff; --ink:#1d1d1f; --muted:#5f6368; --line:#e3e3df;
+    --crit:#b3261e; --crit-bg:#fdecea; --high:#b45309; --high-bg:#fff4e5;
+    --med:#8a6d00; --med-bg:#fffbe6; --low:#3f6212; --low-bg:#f0f7e6;
+    --accent:#1f4e8c; --code:#f1f3f4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#161618; --card:#1f1f22; --ink:#ececec; --muted:#a0a0a6; --line:#333338;
+      --crit:#ff8a80; --crit-bg:#3a1f1e; --high:#ffb74d; --high-bg:#3a2a14;
+      --med:#ffe082; --med-bg:#34301a; --low:#aed581; --low-bg:#222e18;
+      --accent:#8ab4f8; --code:#2a2a2e; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+  header h1{font-size:28px;margin:0 0 6px;letter-spacing:-.3px}
+  header .meta{color:var(--muted);font-size:13px}
+  nav{margin:24px 0;padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:14px}
+  nav a{color:var(--accent);text-decoration:none;margin-right:14px;white-space:nowrap}
+  h2{font-size:21px;margin:44px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+  h3{font-size:17px;margin:26px 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0}
+  .alert{border-left:5px solid var(--crit);background:var(--crit-bg)}
+  .note{border-left:5px solid var(--accent)}
+  .warn{border-left:5px solid var(--high);background:var(--high-bg)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:10px 0}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{background:var(--code);font-weight:600;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  code{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;background:var(--code);padding:1px 5px;border-radius:4px}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font-size:12.5px;line-height:1.5}
+  pre code{background:none;padding:0}
+  .b{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  .b.c{color:var(--crit);background:var(--crit-bg)} .b.h{color:var(--high);background:var(--high-bg)}
+  .b.m{color:var(--med);background:var(--med-bg)} .b.l{color:var(--low);background:var(--low-bg)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:24px;font-weight:700}
+  .kpi .t{color:var(--muted);font-size:13px}
+  ol.steps li{margin:6px 0}
+  .muted{color:var(--muted);font-size:13px}
+  .src li{font-size:13px;word-break:break-all}
+  @media print{ body{background:#fff} .card,table,nav{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>2026년 12월 Microsoft ASP.NET 보안 취약점 정리 · 조치 가이드</h1>
+  <div class="meta">작성일 2026-12-11 · 대상: 2026-12-08 (Patch Tuesday) 공개분 · 이후 9~10일 공개된 익스플로잇·위협 정보 포함</div>
+</header>
+
+<nav>
+  <a href="#summary">1. 요약</a>
+  <a href="#nemesiis">2. CVE-2026-142748 (NemesIIS)</a>
+  <a href="#core">3. ASP.NET Core CVE</a>
+  <a href="#identify">4. 조치대상 식별법</a>
+  <a href="#remediate">5. 조치방법</a>
+  <a href="#hunt">6. 침해 여부 점검</a>
+  <a href="#checklist">7. 체크리스트</a>
+  <a href="#sources">출처</a>
+</nav>
+
+<!-- ============ 1 ============ -->
+<h2 id="summary">1. 핵심 요약</h2>
+
+<div class="card alert">
+  <strong>최우선: CVE-2026-142748 "NemesIIS" — .NET Framework 기반 ASP.NET 원격코드실행 (CVSS 9.8, Critical)</strong><br>
+  인증 없이 <b>GET 요청 1건</b>으로 IIS 서버에서 코드 실행이 가능합니다. 12/8 공개 후 <b>12/9부터 실제 공격이 관측</b>되고 있습니다(Arctic Wolf·VulnCheck·Huntress 등). 기본 설치된 IIS + ASP.NET에서도 재현되었습니다.
+  인터넷에 노출된 Windows IIS 서버는 <b>즉시 패치 + 재시작</b>하고, 12/8 이후 미패치 상태로 노출되었던 서버는 <b>침해 여부를 점검</b>해야 합니다.
+</div>
+
+<div class="grid">
+  <div class="kpi"><div class="n" style="color:var(--crit)">1건</div><div class="t">.NET Framework ASP.NET RCE<br>(실제 공격 진행 중)</div></div>
+  <div class="kpi"><div class="n">26건</div><div class="t">.NET 10 / 11 CVE<br>(ASP.NET Core 다수 포함)</div></div>
+  <div class="kpi"><div class="n">10.0.16 / 11.0.1</div><div class="t">.NET 10 / 11 수정 버전</div></div>
+  <div class="kpi"><div class="n" style="color:var(--high)">EOL</div><div class="t">.NET 8·9는 2026-11-10 지원 종료<br>→ 보안 패치 없음</div></div>
+</div>
+
+<table>
+  <thead><tr><th>우선순위</th><th>대상</th><th>취약점</th><th>조치</th></tr></thead>
+  <tbody>
+    <tr><td><span class="b c">P0 · 즉시</span></td><td>Windows IIS + ASP.NET (.NET Framework 3.5, 4.6.2~4.8.1), 특히 인터넷 노출 서버·WSUS·RD Web Access 등</td><td>CVE-2026-142748 RCE</td><td>12월 .NET Framework 보안 업데이트 + 재시작, 침해 점검, 키 교체</td></tr>
+    <tr><td><span class="b h">P1 · 1주 내</span></td><td>ASP.NET Core on .NET 10 / 11</td><td>DoS·권한상승·정보노출 다수 (High 7.5 포함)</td><td>런타임 10.0.16 / 11.0.1, 자체 포함(self-contained) 앱·컨테이너 재빌드</td></tr>
+    <tr><td><span class="b h">P1</span></td><td>특정 NuGet 패키지 참조 앱</td><td>gRPC JSON Transcoding, Mvc.Core 2.3, Identity 등</td><td>패키지 버전 업데이트 후 재빌드·재배포 (런타임 패치로는 해결 안 됨)</td></tr>
+    <tr><td><span class="b m">P2 · 계획</span></td><td>.NET 8 / .NET 9 앱</td><td>지원 종료로 이번 패치 미제공</td><td>.NET 10 (LTS)로 마이그레이션 계획 수립</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 2 ============ -->
+<h2 id="nemesiis">2. CVE-2026-142748 "NemesIIS" 상세</h2>
+
+<table>
+  <tbody>
+    <tr><th>유형</th><td>코드 인젝션 (CWE-94), ASP.NET 런타임(동적) 컴파일 파이프라인</td></tr>
+    <tr><th>심각도</th><td><span class="b c">Critical · CVSS 3.1 9.8</span> · 인증 불필요 · 사용자 상호작용 불필요</td></tr>
+    <tr><th>공개</th><td>2026-12-08 (Microsoft / Searchlight Cyber)</td></tr>
+    <tr><th>악용 현황</th><td>12-08 23:22 UTC 최초 스캔 시도 → 12-09 07:00 UTC경 공개 PoC 이후 대규모 공격. 정찰, 자격증명·시크릿 탈취 시도, 원격접속 도구·코인마이너 설치 사례 보고. CISA KEV 등재 보도(등재일은 미확인).</td></tr>
+    <tr><th>영향 받음</th><td>.NET Framework <b>3.5</b> 및 <b>4.6.2 ~ 4.8.1</b> / Windows Server 2016~2025, 다수 Windows 10·11 (Searchlight는 Server 2012/2012 R2도 취약하다고 하나 MS 업데이트 목록에는 없음)</td></tr>
+    <tr><th>영향 없음</th><td>ASP.NET Core, .NET 5 이상, Linux 기반 Azure App Service</td></tr>
+    <tr><th>실행 권한</th><td>IIS 애플리케이션 풀 ID (예: <code>IIS APPPOOL\DefaultAppPool</code>)</td></tr>
+  </tbody>
+</table>
+
+<h3>공격 원리 (3개 결함의 체인)</h3>
+<ol>
+  <li><b>레거시 경로 정규화</b>: 점 3개 이상(<code>/.../</code>) 세그먼트를 상위 디렉터리로 해석. 260자 이상 긴 경로로 길이 검사를 우회.</li>
+  <li><b>쿠키리스 세션 처리</b>: 쿼리스트링 일부가 경로로 옮겨져 traversal이 페이지 빌드 코드까지 도달. 쿠키리스 세션 ISAPI 필터는 세션을 안 써도 기본 활성.</li>
+  <li><b>VB.NET 코드 생성기</b>: 파일명을 소스 주석에 이스케이프 없이 기록 → 유니코드 따옴표(U+201C/U+201D, U+FF02)와 줄 구분자(U+2028)로 코드 삽입.</li>
+</ol>
+<p>공격자는 WinSxS 내 언어 지시문이 없는 기본 <code>.aspx</code> 파일을 대상으로 해 VB.NET으로 컴파일되게 하고, 삽입된 코드가 실행됩니다. 따라서 <b>웹사이트가 시스템 드라이브(보통 C:)에 있어야</b> 하고, <b>레거시 경로 처리(UseLegacyPathHandling)가 활성</b>이어야 합니다.</p>
+
+<div class="card warn">
+  <b>주의:</b> "레거시 경로 처리는 4.6.2 이상을 타깃으로 하면 기본 비활성"이라는 설명이 있지만, MS는 4.6.2~4.8.1 전체를 영향 범위로 명시했고 기본 IIS 설치에서 재현되었습니다. <b>설정 상태로 판단해 패치를 미루지 마십시오.</b>
+</div>
+
+<h3>수정 빌드 (Arctic Wolf가 MS CVE 레코드에서 인용 — MSRC에서 최종 확인 필요)</h3>
+<table>
+  <thead><tr><th>.NET Framework 계열</th><th>수정 버전 (이 버전 이상이면 패치됨)</th></tr></thead>
+  <tbody>
+    <tr><td>3.5</td><td><code>2.0.50727.8990</code> / <code>2.0.50727.9077</code> / <code>2.0.50727.9192</code> (Windows 릴리스별 상이)</td></tr>
+    <tr><td>4.6.2 ~ 4.7.2</td><td><code>4.7.4152.0</code></td></tr>
+    <tr><td>4.8</td><td><code>4.8.4813.0</code></td></tr>
+    <tr><td>4.8.1</td><td><code>4.8.9366.0</code></td></tr>
+  </tbody>
+</table>
+<h3>Windows Server 버전별 KB (MSRC CVRF 2026-Dec 기준)</h3>
+<table>
+  <thead><tr><th>Windows Server</th><th>.NET 3.5 + 4.6.2~4.7.2</th><th>4.8</th><th>4.8.1</th></tr></thead>
+  <tbody>
+    <tr><td>2016 (14393)</td><td>KB5134786 (OS 누적 업데이트)</td><td>KB5134786 + KB5137295</td><td>—</td></tr>
+    <tr><td>2019 (17763)</td><td>KB5137290</td><td>KB5137289</td><td>—</td></tr>
+    <tr><td>2022 (20348)</td><td>—</td><td>KB5137287</td><td>KB5137284</td></tr>
+    <tr><td>2025 (26100)</td><td>—</td><td>—</td><td>KB5137282</td></tr>
+  </tbody>
+</table>
+<p class="muted">패치 파일과 자동 설치 스크립트는 <code>patches/</code> 폴더에 있습니다(README.md 참고).</p>
+<p class="muted">MS는 "모든 구성에 공통인 단일 KB나 수정 빌드는 없다"고 밝혔습니다. OS 버전 × .NET Framework 버전 조합별 KB는 <a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748">MSRC 업데이트 가이드</a>에서 확인하십시오. 롤업(offering) KB가 아니라 구성요소 패키지 KB 또는 빌드 번호로 검증하라는 권고가 있습니다.</p>
+
+<!-- ============ 3 ============ -->
+<h2 id="core">3. ASP.NET Core / .NET 10·11 취약점 (12-08)</h2>
+<p>수정 버전: <b>.NET 10 → 10.0.16</b>, <b>.NET 11 → 11.0.1</b>. 영향 범위: .NET 10 <code>10.0.0 ~ 10.0.15</code>, .NET 11 <code>11.0.0</code>.</p>
+
+<table>
+  <thead><tr><th>CVE</th><th>내용</th><th>심각도</th><th>영향 대상 / 전제조건</th><th>비고</th></tr></thead>
+  <tbody>
+    <tr><td>CVE-2026-133290</td><td>권한 상승 — Linux에서 Negotiate 인증 시 LDAP SID가 Kerberos principal에 바인딩되지 않음</td><td><span class="b h">High 7.5</span></td><td>Linux만 해당, Negotiate(Kerberos) 인증 사용, 인증된 공격자</td><td>.NET 10·11 런타임</td></tr>
+    <tr><td>CVE-2026-133298</td><td>DoS — MVC 모델 바인딩에서 대소문자만 다른 컬렉션 인덱스 처리</td><td><span class="b h">High 7.5</span></td><td>인증 불필요, 모든 OS</td><td>단독 패키지 <code>Microsoft.AspNetCore.Mvc.Core</code> 2.3.0~2.3.14 → <b>2.3.15</b></td></tr>
+    <tr><td>CVE-2026-136572</td><td>DoS — Blazor 정적 SSR 클라이언트 검증 메모리 고갈</td><td><span class="b h">High 7.5</span></td><td>.NET 11만, Blazor static SSR + 클라이언트 검증</td><td></td></tr>
+    <tr><td>CVE-2026-133292</td><td>DoS — 비효율 알고리즘 복잡도</td><td><span class="b h">High (2차 출처)</span></td><td>MVC 입력에 <b>Newtonsoft.Json을 명시적으로 사용</b>하는 앱</td><td>공유 런타임 패치만으로 해결 안 된다는 보고 → 패키지 참조 확인</td></tr>
+    <tr><td>CVE-2026-136581</td><td>DoS — Identity 패스키 증명/어설션 경계 검사</td><td><span class="b m">Medium 6.5</span></td><td>ASP.NET Core Identity 패스키 사용, 인증된 공격자</td><td>템플릿 생성 코드 수정 필요(아래 5장)</td></tr>
+    <tr><td>CVE-2026-133297</td><td>정보 노출 — Blazor Server 렌더 버퍼 경쟁조건으로 다른 사용자 회로 데이터 노출</td><td><span class="b m">Medium 5.9</span></td><td>Blazor Server</td><td></td></tr>
+    <tr><td>CVE-2026-133295</td><td>DoS — gRPC JSON Transcoding의 Any 값 과다 메모리 할당</td><td><span class="b m">Medium 5.3</span></td><td><code>Microsoft.AspNetCore.Grpc.JsonTranscoding</code> 참조 앱</td><td><b>NuGet 패키지만 해당</b> — 런타임 패치로 해결 안 됨</td></tr>
+    <tr><td>CVE-2026-133302</td><td>DoS — Blazor 컴포넌트 출력 캐싱 크기 과소 계산</td><td><span class="b m">Medium 5.3</span></td><td>.NET 11만, 출력 캐싱 사용</td><td></td></tr>
+    <tr><td>CVE-2026-133296</td><td>DoS — Kestrel HTTP/2·3 최소 요청 데이터율 우회</td><td><span class="b l">Low 3.7</span></td><td>HTTP/2·3 사용 Kestrel</td><td></td></tr>
+  </tbody>
+</table>
+
+<p class="muted">이 밖에 ASP.NET Core DoS(CVE-2026-136580, -133291, -136568, -133288, -133299, -133289), .NET RCE(CVE-2026-133293), MsQuic RCE(CVE-2026-135352, -139922), NuGet Client RCE(CVE-2026-136567, SDK), 보안기능 우회(CVE-2026-133284, -133301), <code>System.Security.Cryptography.Cose</code>(CVE-2026-133286)·<code>System.Net.Http.WinHttpHandler</code>(CVE-2026-133287) 등이 함께 수정되었습니다. 모두 10.0.16 / 11.0.1로 해결되며, 단독 패키지 항목은 패키지 업데이트가 필요합니다.</p>
+
+<!-- ============ 4 ============ -->
+<h2 id="identify">4. 조치대상 식별법</h2>
+
+<div class="card note">
+  아래 명령은 일반적인 점검 방법입니다(공식 권고문에 포함된 명령이 아님). 판정 기준은 MSRC/권고문의 영향 버전 범위입니다.
+</div>
+
+<h3>4-1. NemesIIS 대상: IIS + ASP.NET(.NET Framework) 서버 찾기</h3>
+<p><b>① IIS·ASP.NET 설치 여부</b> (Windows Server, 관리자 PowerShell)</p>
+<pre><code># IIS 및 ASP.NET 기능 설치 여부
+Get-WindowsFeature Web-Server, Web-Asp-Net, Web-Asp-Net45 | Format-Table Name, InstallState
+
+# 클라이언트 OS(Windows 10/11)
+Get-WindowsOptionalFeature -Online | Where-Object FeatureName -match 'IIS-ASPNET' | Select FeatureName, State
+
+# 사이트 목록과 물리 경로(시스템 드라이브 C: 에 있으면 공격 조건 충족)
+Import-Module WebAdministration
+Get-Website | Select Name, State, PhysicalPath, @{n='Bindings';e={$_.bindings.Collection.bindingInformation -join ', '}}</code></pre>
+
+<p><b>② .NET Framework 버전 및 패치 빌드 확인</b></p>
+<pre><code># 설치된 4.x 릴리스 (528040 이상=4.8, 533320 이상=4.8.1)
+(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release
+
+# 실제 파일 빌드 번호 확인 — 수정 빌드(4.7.4152.0 / 4.8.4813.0 / 4.8.9366.0) 이상인지 비교
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+'System.Web.dll','mscorlib.dll','clr.dll' | ForEach-Object {
+  $f = Get-Item "$fw\$_" -ErrorAction SilentlyContinue
+  if ($f) { [pscustomobject]@{File=$_; Version=$f.VersionInfo.FileVersion} }
+}
+
+# 3.5 (2.0.50727.x) 빌드
+(Get-Item "$env:WINDIR\Microsoft.NET\Framework64\v2.0.50727\System.Web.dll" -EA SilentlyContinue).VersionInfo.FileVersion
+
+# 12월 업데이트 설치 여부(최근 설치된 핫픽스)
+Get-HotFix | Where-Object InstalledOn -ge '2026-12-08' | Sort InstalledOn</code></pre>
+
+<p><b>③ 레거시 경로 처리 설정 확인</b> (패치 판단 기준이 아니라 위험도 참고용)</p>
+<pre><code># targetFramework 가 4.6.2 미만이거나 UseLegacyPathHandling=true 인 web.config 찾기
+Get-ChildItem C:\inetpub, D:\ -Recurse -Filter web.config -EA SilentlyContinue |
+  Select-String -Pattern 'targetFramework="(2\.|3\.|4\.0|4\.5|4\.6"|4\.6\.1)','UseLegacyPathHandling' |
+  Select Path, LineNumber, Line</code></pre>
+
+<p><b>④ 놓치기 쉬운 대상</b></p>
+<ul>
+  <li><b>WSUS</b>, <b>RD Web Access</b>, Exchange OWA, SharePoint, Citrix StoreFront 등 IIS 위에서 동작하는 MS·서드파티 제품 (WSUS·RD Web Access는 기본 구성에서 공격 성공 확인)</li>
+  <li>자산 목록에 없는 IIS 서버 — 외부 스캔으로 <code>Server: Microsoft-IIS</code>, <code>X-AspNet-Version</code>, <code>X-Powered-By: ASP.NET</code> 응답 헤더 확인 (패치 수준은 원격으로 판별 불가)</li>
+  <li>Windows 컨테이너 이미지 (<code>mcr.microsoft.com/dotnet/framework/aspnet</code> 기반) — 베이스 이미지 갱신 후 재빌드 필요</li>
+  <li>Azure App Service(Windows)는 플랫폼이 패치하나, 사용자 정의 컨테이너는 직접 재빌드</li>
+</ul>
+
+<h3>4-2. ASP.NET Core 대상: .NET 10/11 런타임과 패키지 찾기</h3>
+<pre><code># 서버에 설치된 공유 런타임 (Microsoft.AspNetCore.App 10.0.0~10.0.15, 11.0.0 이면 대상)
+dotnet --list-runtimes
+
+# 실행 중인 앱이 어떤 프레임워크를 쓰는지: 배포 폴더의 *.runtimeconfig.json
+grep -H '"version"' /app/*.runtimeconfig.json          # Linux
+Select-String -Path 'D:\apps\*\*.runtimeconfig.json' -Pattern '"version"'   # Windows
+
+# 자체 포함(self-contained) 배포 식별 — 이 파일이 앱 폴더에 있으면 서버 런타임 패치로 해결 안 됨
+find / -name 'libcoreclr.so' -not -path '/usr/share/dotnet/*' -not -path '/usr/lib/dotnet/*' 2>/dev/null
+Get-ChildItem D:\apps -Recurse -Filter coreclr.dll -EA SilentlyContinue | Select FullName
+
+# 소스 저장소에서 취약 패키지 확인
+dotnet list package --vulnerable --include-transitive
+dotnet list package | grep -Ei 'Grpc.JsonTranscoding|Mvc.Core|Identity|Newtonsoft|Cryptography.Cose|WinHttpHandler'
+
+# 컨테이너 이미지
+docker run --rm --entrypoint dotnet &lt;image&gt; --list-runtimes</code></pre>
+
+<p><b>기능별 해당 여부 확인 포인트</b></p>
+<table>
+  <thead><tr><th>확인 항목</th><th>관련 CVE</th><th>찾는 방법</th></tr></thead>
+  <tbody>
+    <tr><td>Linux에서 Negotiate/Kerberos 인증</td><td>133290</td><td><code>AddNegotiate(</code>, <code>NegotiateDefaults</code> 검색</td></tr>
+    <tr><td>MVC 컬렉션 모델 바인딩 / Mvc.Core 2.3 (.NET Framework 위 ASP.NET Core 2.3)</td><td>133298</td><td><code>Microsoft.AspNetCore.Mvc.Core</code> 2.3.x 참조</td></tr>
+    <tr><td>Newtonsoft.Json MVC 입력</td><td>133292</td><td><code>AddNewtonsoftJson(</code> 검색</td></tr>
+    <tr><td>Identity 패스키</td><td>136581</td><td><code>Passkeys.razor</code>, <code>MaxPasskeyCount</code> 검색</td></tr>
+    <tr><td>Blazor Server / 정적 SSR / 출력 캐싱</td><td>133297, 136572, 133302</td><td><code>AddInteractiveServerComponents</code>, <code>AddRazorComponents</code> 검색</td></tr>
+    <tr><td>gRPC JSON Transcoding</td><td>133295</td><td><code>AddJsonTranscoding(</code>, 패키지 참조</td></tr>
+    <tr><td>Kestrel 직접 노출 + HTTP/2·3</td><td>133296, MsQuic RCE</td><td>Kestrel <code>Protocols</code> 설정, 리버스 프록시 유무</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 5 ============ -->
+<h2 id="remediate">5. 조치방법</h2>
+
+<h3>5-1. CVE-2026-142748 (NemesIIS)</h3>
+<ol class="steps">
+  <li><b>패치</b>: Windows Update / WSUS / SCCM으로 2026년 12월 .NET Framework 보안 업데이트 설치 → <b>서버 재시작</b>. 인터넷 노출 서버부터.</li>
+  <li><b>검증</b>: 4-1 ②의 파일 빌드가 수정 빌드 이상인지 확인.</li>
+  <li><b>서드파티 제품</b>: IIS 기반 솔루션은 벤더 패치 적용 여부 확인.</li>
+  <li><b>컨테이너</b>: 패치된 베이스 이미지로 재빌드·재배포.</li>
+  <li><b>즉시 패치가 어려울 때 임시 완화</b> (패치 대체 불가):
+    <ul>
+      <li>WAF 차단 규칙 — Azure Front Door/Application Gateway용 사용자 지정 규칙 <code>CVE2026142748</code>를 MS가 공개(블로그의 JSON 정의 사용 권장). 기타 WAF는 아래 패턴 기준으로 <b>URL 디코딩 후</b> 매칭.</li>
+      <li>레거시 경로 처리 비활성화 후 <code>iisreset</code> (기존 앱 호환성 테스트 필요):
+<pre><code>&lt;!-- web.config --&gt;
+&lt;appSettings&gt;
+  &lt;add key="AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling" value="false"/&gt;
+&lt;/appSettings&gt;
+
+&lt;!-- 또는 Aspnet.config 의 &lt;runtime&gt; 아래 --&gt;
+&lt;AppContextSwitchOverrides value="Switch.System.IO.UseLegacyPathHandling=false" /&gt;</code></pre></li>
+      <li>VPN·사전 인증 프록시 뒤로 이동해 익명 인터넷 접근 차단</li>
+      <li>IIS 서버의 아웃바운드(egress) 통신 제한 — 후속 악성코드 다운로드 차단</li>
+    </ul>
+  </li>
+  <li><b>12/8 이후 미패치로 노출됐던 서버</b>: 6장 침해 점검 수행, 그리고 <b>ASP.NET machineKey·연결 문자열·API 키 등 앱 풀 계정이 읽을 수 있는 시크릿 교체</b>. 패치는 기존 침해를 제거하지 않으며, 탈취된 machineKey는 패치 후에도 악용될 수 있습니다.</li>
+</ol>
+
+<h3>5-2. ASP.NET Core (.NET 10/11)</h3>
+<ol class="steps">
+  <li><b>런타임 업데이트</b>: 서버의 ASP.NET Core 런타임/Hosting Bundle을 <b>10.0.16</b> 또는 <b>11.0.1</b>로 업데이트 → 앱 재시작 (IIS 호스팅은 Hosting Bundle 재설치 후 <code>iisreset</code>).</li>
+  <li><b>SDK 업데이트 후 재빌드</b>: 자체 포함(self-contained) 앱, 단일 파일 배포, 컨테이너 이미지는 반드시 재빌드·재배포 (<code>mcr.microsoft.com/dotnet/aspnet:10.0</code> / <code>:11.0</code> 최신 태그 pull).</li>
+  <li><b>패키지 업데이트</b> (런타임만으로 해결 안 됨):
+    <ul>
+      <li><code>Microsoft.AspNetCore.Grpc.JsonTranscoding</code> → 10.0.16 / 11.0.1</li>
+      <li><code>Microsoft.AspNetCore.Mvc.Core</code> 2.3.x → <b>2.3.15</b></li>
+      <li><code>Microsoft.AspNetCore.Identity.EntityFrameworkCore</code>, <code>Microsoft.Extensions.Identity.Core</code> → 10.0.16 / 11.0.1</li>
+      <li><code>System.Security.Cryptography.Cose</code>, <code>System.Net.Http.WinHttpHandler</code> → 10.0.16 / 11.0.1</li>
+    </ul>
+  </li>
+  <li><b>CVE-2026-136581 추가 조치</b> — 10.0/11.0 템플릿으로 만든 Blazor Web App(개별 계정) 프로젝트는 템플릿이 생성한 코드도 수정:
+<pre><code>// Components/Account/Pages/Manage/Passkeys.razor
+private const int MaxPasskeyCount = 100;   // 변경 전
+private const int MaxPasskeyCount = 10;    // 변경 후 → 재빌드·재배포</code></pre></li>
+  <li><b>.NET 8 / 9 앱</b>: 2026-11-10 지원 종료로 이번 수정이 제공되지 않습니다. .NET 10(LTS)으로 업그레이드 일정을 잡고, 그 전까지는 리버스 프록시·WAF 레이트 리밋 등으로 노출을 줄이십시오.</li>
+  <li><b>검증</b>: <code>dotnet --list-runtimes</code>, <code>dotnet list package --vulnerable --include-transitive</code> 재실행.</li>
+</ol>
+
+<!-- ============ 6 ============ -->
+<h2 id="hunt">6. NemesIIS 침해 여부 점검 (헌팅)</h2>
+
+<h3>6-1. IIS 로그 패턴 (<code>cs-uri-stem</code>에 디코딩된 경로로 기록됨, 본문 없는 GET)</h3>
+<ul>
+  <li>길이 약 259자 이상의 경로 + <code>/.../</code> (점 3개) 세그먼트</li>
+  <li>경로 앞부분의 쿠키리스 세션 토큰 <code>(X(</code> 또는 <code>(S(</code></li>
+  <li>유니코드 따옴표·줄 구분자: <code>%E2%80%9C</code>, <code>%E2%80%9D</code>, <code>%E2%80%A8</code>, <code>%EF%BC%82</code> (또는 디코딩된 “ ” 문자)</li>
+  <li>경로 안의 .NET 코드 키워드(<code>Shared Sub New</code> 등), <code>WinSxS</code>, <code>aspnet_webadmin</code>, <code>..?</code> 뒤 역슬래시 traversal</li>
+  <li>탐침 경로: <code>nemesiis-probe.aspx</code>, <code>NonexistantProbe.aspx.js</code>, <code>Probe.ashx</code>, <code>iisstart.htm.js</code></li>
+</ul>
+<pre><code># IIS 로그 일괄 검색 (12/8 이후)
+$pat = 'WinSxS|aspnet_webadmin|Shared\+Sub|Shared Sub|\(X\(|\(S\(|/\.\.\./|%E2%80%9[CD]|%E2%80%A8|%EF%BC%82|[\u201C\u201D\u2028]|nemesiis'
+Get-ChildItem C:\inetpub\logs\LogFiles -Recurse -Filter *.log |
+  Where-Object LastWriteTime -ge '2026-12-08' |
+  Select-String -Pattern $pat |
+  Select Path, LineNumber, Line | Export-Csv nemesiis_hits.csv -NoTypeInformation -Encoding UTF8</code></pre>
+
+<h3>6-2. 엔드포인트 지표</h3>
+<ul>
+  <li><code>w3wp.exe</code>가 <code>App_Web_*.vb</code> 파일 생성 후 <code>vbc.exe</code>·<code>cvtres.exe</code> 실행 (정상 앱도 가능하나 C# 사이트에서 VB 컴파일은 의심)</li>
+  <li><code>w3wp.exe</code>의 자식 프로세스로 <code>cmd.exe</code>, <code>powershell.exe</code>, <code>whoami</code>, <code>hostname</code>, <code>findstr</code></li>
+  <li>관측된 명령: <code>findstr /s /i /c:"machineKey" "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Config\*.config"</code></li>
+  <li>파일: <code>C:\Windows\Temp\svchost.exe</code>, <code>%TEMP%\*\svchost.exe</code>, <code>C:\ProgramData\b.bat</code>, <code>C:\ProgramData\pwsh.exe</code>, <code>C:\ProgramData\netsvc\config.json</code>, 웹루트의 신규 <code>*.aspx</code>(예: <code>ant.aspx</code>, <code>resp1a2b3.aspx</code>, <code>nms_k7p.aspx</code>)</li>
+  <li>계정: 신규 로컬 계정 <code>svc_iis*</code>, 신규 예약 작업</li>
+  <li>응답 헤더: <code>X-NemesIIS</code>, <code>X-Marker: hackedhacked</code>, <code>X-VulTriggered</code>, <code>X-Cmd</code>, <code>X-Whoami</code>, <code>X-Out</code>, <code>X-Proof</code></li>
+  <li>SHA-256: <code>f004643fe2538eae4051661e0a567498d46c81c934bf0e0a8ea2ed454e39cc41</code></li>
+</ul>
+<pre><code># 웹루트 신규 스크립트 파일
+Get-ChildItem C:\inetpub -Recurse -Include *.aspx,*.ashx,*.asmx,*.asp -EA SilentlyContinue |
+  Where-Object CreationTime -ge '2026-12-08' | Select FullName, CreationTime
+
+# 신규 로컬 계정 / 예약 작업
+Get-LocalUser | Where-Object Name -like 'svc_iis*'
+Get-ScheduledTask | Where-Object { $_.Date -ge '2026-12-08' } | Select TaskName, TaskPath, Date
+
+# 의심 파일
+Test-Path C:\Windows\Temp\svchost.exe, C:\ProgramData\b.bat, C:\ProgramData\pwsh.exe</code></pre>
+
+<h3>6-3. 네트워크 IOC (defang 표기)</h3>
+<p><code>149.104.111[.]71</code> · <code>180.71.194[.]241</code> · <code>134.255.225[.]217</code> · <code>132.243.175[.]158</code> · <code>186.190.215[.]154</code> · <code>211.167.38[.]218</code> · <code>211.167.38[.]226</code> · <code>kaquanhao[.]oss-cn-hongkong.aliyuncs[.]com</code> · <code>888317[.]xyz</code> · <code>td-pool-01[.]f1push-eino[.]workers[.]dev</code> · 정상 서비스 악용: <code>webhook[.]site</code>, <code>ntfy[.]sh</code></p>
+<p class="muted">IDS 룰: VulnCheck Suricata/Snort sid 12705019 / 12705018, Corelight Zeek·Suricata 룰(github.com/corelight/cve-2026-142748), Akamai WAF 룰. 단일 인코딩 기반 룰은 우회될 수 있으므로 디코딩 후 매칭하십시오.</p>
+
+<div class="card alert">
+  <b>침해 흔적 발견 시</b>: 서버 네트워크 격리 → 메모리·로그 보존 → 웹셸·계정·예약작업 제거 → machineKey 및 시크릿 전면 교체 → 가능하면 재구축 후 패치 상태로 복구.
+</div>
+
+<!-- ============ 7 ============ -->
+<h2 id="checklist">7. 조치 체크리스트</h2>
+<table>
+  <thead><tr><th>#</th><th>항목</th><th>담당</th><th>완료</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>IIS + ASP.NET(.NET Framework) 서버 전수 목록화 (WSUS, RD Web, 서드파티 포함)</td><td></td><td>☐</td></tr>
+    <tr><td>2</td><td>인터넷 노출 IIS 서버 12월 .NET Framework 업데이트 + 재시작</td><td></td><td>☐</td></tr>
+    <tr><td>3</td><td>파일 빌드 번호로 패치 검증</td><td></td><td>☐</td></tr>
+    <tr><td>4</td><td>패치 불가 서버 WAF 규칙 / UseLegacyPathHandling=false / 접근 제한 적용</td><td></td><td>☐</td></tr>
+    <tr><td>5</td><td>12/8 이후 IIS 로그·엔드포인트·IOC 헌팅</td><td></td><td>☐</td></tr>
+    <tr><td>6</td><td>노출 서버 machineKey·시크릿 교체</td><td></td><td>☐</td></tr>
+    <tr><td>7</td><td>Windows 컨테이너 베이스 이미지 갱신·재배포</td><td></td><td>☐</td></tr>
+    <tr><td>8</td><td>ASP.NET Core 런타임 10.0.16 / 11.0.1 적용</td><td></td><td>☐</td></tr>
+    <tr><td>9</td><td>self-contained 앱·컨테이너 재빌드, 취약 NuGet 패키지 업데이트</td><td></td><td>☐</td></tr>
+    <tr><td>10</td><td>Passkeys.razor <code>MaxPasskeyCount</code> 수정 (해당 시)</td><td></td><td>☐</td></tr>
+    <tr><td>11</td><td>.NET 8/9 앱 .NET 10 마이그레이션 계획</td><td></td><td>☐</td></tr>
+  </tbody>
+</table>
+
+<h2 id="sources">출처</h2>
+<ul class="src">
+  <li><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748">MSRC — CVE-2026-142748 (KB·수정 빌드 공식 표)</a></li>
+  <li><a href="https://techcommunity.microsoft.com/blog/azurenetworksecurityblog/addressing-cve-2026-142748-upgrade-guidance-and-azure-waf-mitigations/4580359">Microsoft Tech Community — CVE-2026-142748 업그레이드 가이드 및 Azure WAF 완화</a></li>
+  <li><a href="https://azure.github.io/AppService/2026/12/08/dotnet-framework-security-update-app-service-windows.html">Azure App Service — .NET Framework Security Updates (2026-12-08)</a></li>
+  <li><a href="https://arcticwolf.com/resources/blog/nemesiis-cve-2026-142748-unauthenticated-remote-code-execution-in-asp-net-on-net-framework-exploited/">Arctic Wolf — NemesIIS 분석·IOC</a></li>
+  <li><a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck — CVE-2026-142748 분석·탐지 룰</a></li>
+  <li><a href="https://www.aha.org/advisories/2026-12-09-critical-vulnerability-microsofts-net-framework-needs-immediate-patch">AHA Advisory (2026-12-09)</a></li>
+  <li><a href="https://devblogs.microsoft.com/dotnet/dotnet-and-dotnet-framework-december-2026-servicing-updates/">.NET Blog — December 2026 servicing updates</a></li>
+  <li><a href="https://github.com/dotnet/announcements/issues/532">dotnet/announcements #532 (CVE-2026-133290)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/553">#553 (133298)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/545">#545 (136572)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/547">#547 (136581)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/541">#541 (133297)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/539">#539 (133295)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/540">#540 (133296)</a>,
+      <a href="https://github.com/dotnet/announcements/issues/543">#543 (133302)</a></li>
+  <li><a href="https://www.bleepingcomputer.com/news/microsoft/microsoft-december-2026-patch-tuesday-fixes-1-541-flaws-four-zero-days/">BleepingComputer — December 2026 Patch Tuesday</a></li>
+</ul>
+<p class="muted">※ 4·6장의 PowerShell/셸 명령은 일반 점검 예시이며 운영 환경 적용 전 검토하십시오. CVE-2026-133292 세부는 2차 출처(DailyCVE) 기반으로 원문 확인이 필요합니다.</p>
+
+</div>
+</body>
+</html>
