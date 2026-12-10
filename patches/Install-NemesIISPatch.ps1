@@ -5,9 +5,12 @@
   이 스크립트를 patches 폴더(버전별 하위 폴더 포함) 루트에 두고 관리자 PowerShell에서 실행하십시오.
   -WhatIf 로 실행하면 어떤 파일을 설치할지 출력만 합니다.
   설치 후 재부팅이 필요합니다(-Restart 지정 시 자동 재부팅).
+  기본 설치 방식은 DISM(진행률 표시, Windows Update 사전 검사 없음)입니다.
+  -UseWusa 를 주면 wusa.exe 로 설치합니다(WU 사전 검사 때문에 오프라인/WSUS 서버에서 오래 멈춘 것처럼 보일 수 있음).
+  -TimeoutMinutes(기본 60) 를 넘기면 경고 후 중단합니다. 로그: 스크립트 폴더\logs\
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Restart)
+param([switch]$Restart, [switch]$UseWusa, [int]$TimeoutMinutes = 60)
 
 $ErrorActionPreference = 'Stop'
 $root  = $PSScriptRoot
@@ -32,20 +35,51 @@ $kbs = $m.KB[$net]
 if (-not $kbs) { throw "$($m.Name) + .NET $net 조합의 KB가 정의되지 않았습니다. MSRC CVE-2026-142748 표를 확인하십시오." }
 
 $needReboot = $false
+$logDir = Join-Path $root 'logs'; New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+
+# 사전 점검: 대기 중인 재부팅 / 서비스 상태 (설치가 대기 상태로 멈추는 주요 원인)
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') {
+  Write-Warning '이전 업데이트의 재부팅이 대기 중입니다. 먼저 재부팅한 뒤 다시 실행하십시오.'
+  return
+}
+Get-Service TrustedInstaller, wuauserv -EA SilentlyContinue | ForEach-Object { Write-Host ("서비스 {0}: {1} / 시작유형 {2}" -f $_.Name, $_.Status, $_.StartType) }
+
 foreach ($kb in $kbs) {
-  if (Get-HotFix -Id $kb.ToUpper() -EA SilentlyContinue) { Write-Host "[$kb] 이미 설치됨 - 건너뜀"; continue }
+  Write-Host "[$kb] 설치 여부 확인 중..."
+  $installed = Get-WindowsPackage -Online -EA SilentlyContinue | Where-Object { $_.PackageName -match $kb -and $_.PackageState -eq 'Installed' }
+  if ($installed -or (Get-HotFix -Id $kb.ToUpper() -EA SilentlyContinue)) { Write-Host "[$kb] 이미 설치됨 - 건너뜀"; continue }
   $f = Get-ChildItem (Join-Path $root $m.Dir) -Filter "*$kb*-x64*.msu" | Select-Object -First 1
   if (-not $f) { throw "[$kb] 패치 파일을 찾을 수 없습니다: $($m.Dir)\*$kb*.msu" }
-  if ($PSCmdlet.ShouldProcess($f.Name, 'wusa 설치')) {
-    Write-Host "[$kb] 설치 중: $($f.Name)"
-    $p = Start-Process wusa.exe -ArgumentList "`"$($f.FullName)`" /quiet /norestart" -Wait -PassThru
-    switch ($p.ExitCode) {
-      0          { Write-Host "[$kb] 설치 완료" }
-      3010       { Write-Host "[$kb] 설치 완료 (재부팅 필요)"; $needReboot = $true }
-      2359302    { Write-Host "[$kb] 이미 설치됨" }
-      -2145124329{ Write-Warning "[$kb] 이 시스템에 적용 대상 아님(0x80240017)" }
-      default    { Write-Warning "[$kb] 실패: exit code $($p.ExitCode)" }
+  if (-not $PSCmdlet.ShouldProcess($f.Name, $(if ($UseWusa) {'wusa 설치'} else {'DISM 설치'}))) { continue }
+
+  $log = Join-Path $logDir ("{0}_{1:yyyyMMdd_HHmmss}.log" -f $kb, (Get-Date))
+  Write-Host "[$kb] 설치 시작 $(Get-Date -Format 'HH:mm:ss'): $($f.Name)"
+  Write-Host "[$kb] 로그: $log"
+  if ($UseWusa) {
+    $exe = 'wusa.exe'; $argList = "`"$($f.FullName)`" /quiet /norestart /log:`"$log.evtx`""
+  } else {
+    $exe = 'dism.exe'; $argList = "/Online /Add-Package /PackagePath:`"$($f.FullName)`" /NoRestart /Quiet /LogPath:`"$log`""
+  }
+  $p = Start-Process $exe -ArgumentList $argList -PassThru -NoNewWindow
+  $null = $p.Handle  # ExitCode를 읽으려면 핸들을 미리 잡아야 함
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $p.WaitForExit(15000)) {
+    $cpu = (Get-Process TiWorker -EA SilentlyContinue | Measure-Object CPU -Sum).Sum
+    $logSize = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
+    Write-Host ("[{0}] 진행 중... 경과 {1:mm\:ss} / TiWorker CPU {2:N0}s / 로그 {3:N0} bytes" -f $kb, $sw.Elapsed, $cpu, $logSize)
+    if ($sw.Elapsed.TotalMinutes -ge $TimeoutMinutes) {
+      Write-Warning "[$kb] $TimeoutMinutes 분 초과. $exe (PID $($p.Id)) 는 종료하지 않고 남겨 둡니다. 로그와 C:\Windows\Logs\CBS\CBS.log 를 확인하십시오."
+      return
     }
+  }
+  $code = $p.ExitCode
+  switch ($code) {
+    0           { Write-Host "[$kb] 설치 완료 ($([int]$sw.Elapsed.TotalMinutes)분)" }
+    3010        { Write-Host "[$kb] 설치 완료, 재부팅 필요 ($([int]$sw.Elapsed.TotalMinutes)분)"; $needReboot = $true }
+    2359302     { Write-Host "[$kb] 이미 설치됨" }
+    -2145124329 { Write-Warning "[$kb] 이 시스템에 적용 대상 아님(0x80240017)" }
+    -2146498530 { Write-Warning "[$kb] 이 시스템에 적용 대상 아님(0x800F081E)" }
+    default     { Write-Warning ("[{0}] 실패: exit code {1} (0x{1:X8}). 로그 확인: {2}" -f $kb, $code, $log) }
   }
 }
 

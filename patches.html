@@ -92,7 +92,9 @@ Get-WindowsFeature Web-Server, Web-Asp-Net, Web-Asp-Net45 | Format-Table Name, I
 <pre><code>Set-ExecutionPolicy -Scope Process Bypass
 .\Install-NemesIISPatch.ps1 -WhatIf     # 설치될 KB만 확인
 .\Install-NemesIISPatch.ps1             # 설치 (재부팅은 수동)
-.\Install-NemesIISPatch.ps1 -Restart    # 설치 후 자동 재부팅</code></pre>
+.\Install-NemesIISPatch.ps1 -Restart    # 설치 후 자동 재부팅
+.\Install-NemesIISPatch.ps1 -UseWusa    # DISM 대신 wusa 사용</code></pre>
+<p>기본 설치 방식은 DISM입니다(wusa는 Windows Update 사전 검사 때문에 오프라인·WSUS 서버에서 수십 분 멈춘 것처럼 보일 수 있음). 15초마다 진행 상황을 출력하고, <code>-TimeoutMinutes</code>(기본 60)를 넘기면 중단하며, 로그는 <code>patches\logs\</code>에 남습니다.</p>
 <div class="card warn">스크립트는 Windows 실서버에서 테스트하지 않았습니다. 운영 적용 전에 테스트 서버에서 <code>-WhatIf</code>로 먼저 확인하십시오.</div>
 
 <h3>수동</h3>

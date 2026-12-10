@@ -37,7 +37,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\Install-NemesIISPatch.ps1 -WhatIf     # 설치될 KB만 확인
 .\Install-NemesIISPatch.ps1             # 설치 (재부팅은 수동)
 .\Install-NemesIISPatch.ps1 -Restart    # 설치 후 자동 재부팅
+.\Install-NemesIISPatch.ps1 -UseWusa    # DISM 대신 wusa 사용
 ```
+기본 설치 방식은 DISM입니다(wusa는 Windows Update 사전 검사 때문에 오프라인·WSUS 서버에서 수십 분 멈춘 것처럼 보일 수 있음). 15초마다 진행 상황을 출력하고, `-TimeoutMinutes`(기본 60)를 넘기면 중단하며, 로그는 `patches\logs\`에 남습니다.
 
 ### 수동
 ```cmd

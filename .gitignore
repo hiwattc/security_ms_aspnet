@@ -1,3 +1,4 @@
 # GitHub 100MB 제한 - Release 2026-12 에 첨부
 patches/WindowsServer2016/windows10.0-kb5134786-*.msu
 .DS_Store
+patches/logs/
