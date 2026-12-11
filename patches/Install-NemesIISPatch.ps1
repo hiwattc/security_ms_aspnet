@@ -1,6 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  CVE-2026-142748 (NemesIIS) - Windows Server 버전/.NET Framework 버전에 맞는 2026-12 패치를 골라 설치합니다.
+  CVE-2026-142748 (NemesIIS, .NET Framework) + CVE-2026-105519 (IIS, 2026-12-10 OOB) 패치를
+  Windows Server 버전/.NET Framework 버전에 맞게 골라 설치합니다.
+  순서: IIS OOB OS 누적 업데이트(버전폴더\IIS-OOB-20261210\) -> .NET Framework 업데이트.
+  -SkipIisOob 를 주면 12/10 OOB 는 건너뛰고 .NET 패치만 설치합니다.
 .DESCRIPTION
   이 스크립트를 patches 폴더(버전별 하위 폴더 포함) 루트에 두고 관리자 PowerShell에서 실행하십시오.
   -WhatIf 로 실행하면 어떤 파일을 설치할지 출력만 합니다.
@@ -10,7 +13,7 @@
   -TimeoutMinutes(기본 60) 를 넘기면 경고 후 중단합니다. 로그: 스크립트 폴더\logs\
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Restart, [switch]$UseWusa, [int]$TimeoutMinutes = 60)
+param([switch]$Restart, [switch]$UseWusa, [int]$TimeoutMinutes = 60, [switch]$SkipIisOob)
 
 $ErrorActionPreference = 'Stop'
 $root  = $PSScriptRoot
@@ -34,6 +37,18 @@ Write-Host "OS: $($m.Name) (build $build) / .NET Framework 4.x: $net (Release=$r
 $kbs = $m.KB[$net]
 if (-not $kbs) { throw "$($m.Name) + .NET $net 조합의 KB가 정의되지 않았습니다. MSRC CVE-2026-142748 표를 확인하십시오." }
 
+# 2026-12-10 IIS OOB (CVE-2026-105519): OS 누적 업데이트. 12/8 Patch Tuesday OS 수정도 포함.
+# 2016 은 KB5143581 이 12/8 OS 누적 업데이트 KB5134786 을 대체하므로 KB5134786 은 건너뜀.
+# 2025 는 체크포인트 업데이트 KB5043080 이 선행되어야 함(이미 설치돼 있으면 건너뜀).
+$oob = @{ 14393=@('kb5143581'); 17763=@('kb5143582'); 20348=@('kb5143584'); 26100=@('kb5043080','kb5143580') }
+$items = @()
+if (-not $SkipIisOob) {
+  if ($build -eq 14393) { $kbs = @($kbs | Where-Object { $_ -ne 'kb5134786' }) }
+  $items += $oob[$build] | ForEach-Object { @{ KB=$_; Dir=(Join-Path $m.Dir 'IIS-OOB-20261210') } }
+}
+$items += $kbs | ForEach-Object { @{ KB=$_; Dir=$m.Dir } }
+Write-Host ("설치 대상: " + (($items | ForEach-Object { $_.KB.ToUpper() }) -join ', '))
+
 $needReboot = $false
 $logDir = Join-Path $root 'logs'; New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
@@ -44,12 +59,15 @@ if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based S
 }
 Get-Service TrustedInstaller, wuauserv -EA SilentlyContinue | ForEach-Object { Write-Host ("서비스 {0}: {1} / 시작유형 {2}" -f $_.Name, $_.Status, $_.StartType) }
 
-foreach ($kb in $kbs) {
-  Write-Host "[$kb] 설치 여부 확인 중..."
-  $installed = Get-WindowsPackage -Online -EA SilentlyContinue | Where-Object { $_.PackageName -match $kb -and $_.PackageState -eq 'Installed' }
+Write-Host '설치된 패키지 목록 조회 중... (1~2분 걸릴 수 있음)'
+$pkgs = @(Get-WindowsPackage -Online -EA SilentlyContinue | Where-Object PackageState -eq 'Installed')
+
+foreach ($it in $items) {
+  $kb = $it.KB
+  $installed = $pkgs | Where-Object { $_.PackageName -match $kb }
   if ($installed -or (Get-HotFix -Id $kb.ToUpper() -EA SilentlyContinue)) { Write-Host "[$kb] 이미 설치됨 - 건너뜀"; continue }
-  $f = Get-ChildItem (Join-Path $root $m.Dir) -Filter "*$kb*-x64*.msu" | Select-Object -First 1
-  if (-not $f) { throw "[$kb] 패치 파일을 찾을 수 없습니다: $($m.Dir)\*$kb*.msu" }
+  $f = Get-ChildItem (Join-Path $root $it.Dir) -Filter "*$kb*-x64*.msu" -EA SilentlyContinue | Select-Object -First 1
+  if (-not $f) { throw "[$kb] 패치 파일을 찾을 수 없습니다: $($it.Dir)\*$kb*.msu (GitHub Release 에서 받아 이 폴더에 두십시오)" }
   if (-not $PSCmdlet.ShouldProcess($f.Name, $(if ($UseWusa) {'wusa 설치'} else {'DISM 설치'}))) { continue }
 
   $log = Join-Path $logDir ("{0}_{1:yyyyMMdd_HHmmss}.log" -f $kb, (Get-Date))

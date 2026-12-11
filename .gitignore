@@ -2,3 +2,5 @@
 patches/WindowsServer2016/windows10.0-kb5134786-*.msu
 .DS_Store
 patches/logs/
+# 2026-12-10 IIS OOB OS 누적 업데이트 (100MB 초과) - Release 2026-12-10-iis-oob 에 첨부
+patches/*/IIS-OOB-20261210/

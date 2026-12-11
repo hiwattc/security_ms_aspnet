@@ -1,4 +1,7 @@
-# CVE-2026-142748 (NemesIIS) Windows Server 버전별 패치 (2026-12, x64)
+# 2026-12 ASP.NET/IIS 긴급 패치: Windows Server 버전별 정리 (x64)
+
+- CVE-2026-142748 (NemesIIS, .NET Framework) — 2026-12-08
+- CVE-2026-105519 (IIS, 비정기 OOB) — 2026-12-10 → [아래](#추가-2026-12-10-iis-비정기oob-패치--cve-2026-105519)
 
 출처: MSRC CVRF `2026-Dec` 및 Microsoft Update Catalog (2026-12-08 릴리스).
 파일명 끝의 40자리 값은 SHA1이며, 다운로드 시 일치 여부를 검증했습니다.
@@ -18,6 +21,45 @@
 - Server 2016의 3.5 / 4.6.2~4.7.2 수정은 별도 .NET 패치가 아니라 **OS 누적 업데이트(KB5134786)**에 포함되어 있습니다. 4.8을 설치한 2016 서버는 두 개 모두 필요합니다.
 - Server 2012 / 2012 R2: MSRC 표에 업데이트가 없습니다(ESU 대상 여부 별도 확인). Searchlight는 취약하다고 보고했으므로 격리·WAF 등 완화 조치가 필요합니다.
 - Server 2025 ARM64용(KB5137282 arm64)은 받지 않았습니다. 필요하면 카탈로그에서 받으십시오.
+
+## [추가] 2026-12-10 IIS 비정기(OOB) 패치 — CVE-2026-105519
+
+- **내용:** IIS 경로 동등성 처리 오류(Improper resolution of path equivalence)로 인한 원격 코드 실행. CVSS 3.1 **8.1**. MSRC 기준 **공개됨 + 실제 악용 확인**.
+- **악용 조건:** 앱이 **ASP.NET Forms 인증**을 쓰고, 보호 경로에 설정 기반 접근 제한(web.config `<authorization>` 등)을 둔 경우. 공격 결과는 설정에 따라 접근 제한 우회, 정보 노출, DoS, 최악의 경우 원격 코드 실행.
+- **NemesIIS(.NET Framework) 패치로는 해결되지 않습니다.** 두 가지 모두 설치해야 합니다.
+- OOB 패치는 **OS 누적 업데이트**라 12/8 Patch Tuesday OS 수정도 포함합니다. 아직 12/8 OS 업데이트를 안 했다면 OOB 하나로 둘 다 적용되고 재부팅은 한 번이면 됩니다. **.NET Framework 패치(위 표)는 별도**입니다.
+- **재부팅이 끝나야 보호됩니다.**
+
+| Windows Server | KB | 수정 OS 빌드 | 파일 위치 |
+|---|---|---|---|
+| 2016 | **KB5143581** | 10.0.14393.9784 | `WindowsServer2016/IIS-OOB-20261210/` (1.7GB, Release) — 12/8 KB5134786을 대체 |
+| 2019 | **KB5143582** | 10.0.17763.9625 | `WindowsServer2019/IIS-OOB-20261210/` (0.9GB, Release) |
+| 2022 | **KB5143584** | 10.0.20348.6019 | `WindowsServer2022/IIS-OOB-20261210/` (0.6GB, Release) |
+| 2025 | **KB5143580** (+ 선행 체크포인트 **KB5043080**) | 10.0.26100.34034 | `WindowsServer2025/IIS-OOB-20261210/` (KB5143580 2.1GB + KB5043080 0.5GB, Release) |
+| 2025 (Hotpatch 등록 서버) | KB5143588 | 10.0.26100.33922 | Windows Update/Azure Update Manager로만 배포 |
+
+Server Core 설치도 같은 KB입니다. OOB 파일은 모두 100MB를 넘어 저장소 대신 [GitHub Release 2026-12-10-iis-oob](https://github.com/hiwattc/security_ms_aspnet/releases/tag/2026-12-10-iis-oob)에 첨부합니다. 받아서 표의 폴더에 두십시오.
+
+설치 확인:
+```powershell
+Get-HotFix -Id KB5143582     # 해당 KB
+[Environment]::OSVersion.Version; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR   # 빌드.UBR 이 위 수정 빌드 이상
+```
+
+`Install-NemesIISPatch.ps1`은 기본적으로 **OOB → .NET Framework** 순서로 둘 다 설치합니다(OOB를 빼려면 `-SkipIisOob`). 2016은 OOB가 KB5134786을 대체하므로 KB5134786은 건너뜁니다.
+
+### 12/8 조치를 아직 안 한 서버는?
+12/10 OOB는 OS 누적 업데이트라 **12/8 OS 수정은 포함**하지만, **NemesIIS(.NET Framework) 패치는 포함하지 않습니다.** 그래서 **OOB + 12/8 .NET Framework 패치 두 가지**를 설치합니다(12/8 OS 누적 업데이트는 불필요).
+
+| Server | .NET | ① OOB (먼저) | ② .NET (다음) |
+|---|---|---|---|
+| 2016 | 4.6.2~4.7.2 | KB5143581 | — (①에 포함) |
+| 2016 | 4.8 | KB5143581 | KB5137295 |
+| 2019 | 4.7.2 / 4.8 | KB5143582 | KB5137290 / KB5137289 |
+| 2022 | 4.8 / 4.8.1 | KB5143584 | KB5137287 / KB5137284 |
+| 2025 | 4.8.1 | (KB5043080) → KB5143580 | KB5137282 |
+
+재부팅은 마지막에 한 번 하면 됩니다. 12/8 조치를 끝낸 서버는 ① OOB만 추가로 설치하면 됩니다.
 
 ## 내 서버 확인
 

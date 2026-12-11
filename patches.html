@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CVE-2026-142748 (NemesIIS) Windows Server 버전별 패치 파일 정리</title>
+<title>2026-12 ASP.NET/IIS 긴급 패치 Windows Server 버전별 정리 (CVE-2026-142748 · CVE-2026-105519)</title>
 <style>
   :root{ --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --muted:#5f6368; --line:#e3e3df;
     --accent:#1f4e8c; --code:#f1f3f4; --crit:#b3261e; --crit-bg:#fdecea; --warn:#b45309; --warn-bg:#fff4e5; }
@@ -28,7 +28,7 @@
 </head>
 <body>
 <div class="wrap">
-<h1>CVE-2026-142748 (NemesIIS) Windows Server 버전별 패치 파일 정리</h1>
+<h1>2026-12 ASP.NET/IIS 긴급 패치 Windows Server 버전별 정리 (CVE-2026-142748 · CVE-2026-105519)</h1>
 <div class="meta">작성일 2026-12-11 · 출처: MSRC CVRF 2026-Dec, Microsoft Update Catalog (릴리스 2026-12-08) · 대상 아키텍처 x64 · 취약점 상세는 <a href="aspnet-security-2026-12.html">aspnet-security-2026-12.html</a> 참고</div>
 
 <div class="card crit">
@@ -76,6 +76,64 @@
 </table>
 <p class="muted">파일명 끝 40자리는 SHA1 해시이며 다운로드 시 일치 여부를 검증했습니다. 사용 전 검증: <code>Get-FileHash &lt;파일&gt; -Algorithm SHA1</code>. 원본은 <a href="https://www.catalog.update.microsoft.com/Search.aspx?q=KB5137289">Microsoft Update Catalog</a>에서 KB 번호로 검색해 받을 수 있습니다.</p>
 
+<h2 id="oob">2-1. [추가] 2026-12-10 IIS 비정기(OOB) 패치 — CVE-2026-105519</h2>
+<div class="card crit">
+  <b>IIS 원격 코드 실행 (CVSS 8.1) — 공개됨 + 실제 악용 확인 (MSRC 2026-12-10)</b><br>
+  IIS의 경로 동등성 처리 오류입니다. 인증 없이 조작된 요청 하나로 공격할 수 있습니다. 앱이 <b>ASP.NET Forms 인증</b>을 쓰고 보호 경로에 <b>설정 기반 접근 제한</b>(web.config <code>&lt;authorization&gt;</code> 등)을 둔 경우가 대상입니다.
+  설정에 따라 접근 제한 우회, 정보 노출, DoS, 최악의 경우 원격 코드 실행까지 이어질 수 있습니다.
+  <b>NemesIIS(.NET Framework) 패치로는 해결되지 않으므로 두 패치를 모두 설치해야 합니다.</b>
+</div>
+<ul>
+  <li>OOB 패치는 <b>OS 누적 업데이트</b>라 12/8 Patch Tuesday OS 수정도 포함합니다. 12/8 OS 업데이트를 아직 안 했다면 OOB 하나로 둘 다 적용되고 재부팅은 한 번이면 됩니다.</li>
+  <li><b>.NET Framework 패치(위 표)는 OOB에 포함되지 않습니다.</b> 따로 설치해야 합니다.</li>
+  <li>재부팅이 끝나야 보호됩니다.</li>
+</ul>
+<table>
+  <thead><tr><th>Windows Server</th><th>KB</th><th>수정 OS 빌드</th><th>크기</th><th>파일 / 위치</th></tr></thead>
+  <tbody>
+    <tr><td>2016</td><td class="kb">KB5143581</td><td>10.0.14393.9784</td><td>1.7 GB</td><td><a href="https://github.com/hiwattc/security_ms_aspnet/releases/tag/2026-12-10-iis-oob">GitHub Release</a> → <code>patches/WindowsServer2016/IIS-OOB-20261210/</code><br><span class="muted">12/8 OS 누적 업데이트 KB5134786을 대체 (2016은 KB5134786 대신 이것만 설치)</span></td></tr>
+    <tr><td>2019</td><td class="kb">KB5143582</td><td>10.0.17763.9625</td><td>0.9 GB</td><td><a href="https://github.com/hiwattc/security_ms_aspnet/releases/tag/2026-12-10-iis-oob">GitHub Release</a> → <code>patches/WindowsServer2019/IIS-OOB-20261210/</code></td></tr>
+    <tr><td>2022</td><td class="kb">KB5143584</td><td>10.0.20348.6019</td><td>0.6 GB</td><td><a href="https://github.com/hiwattc/security_ms_aspnet/releases/tag/2026-12-10-iis-oob">GitHub Release</a> → <code>patches/WindowsServer2022/IIS-OOB-20261210/</code></td></tr>
+    <tr><td>2025</td><td class="kb">KB5143580<br>+ 선행 KB5043080</td><td>10.0.26100.34034</td><td>2.1 GB + 0.5 GB</td><td><a href="https://github.com/hiwattc/security_ms_aspnet/releases/tag/2026-12-10-iis-oob">GitHub Release</a> → <code>patches/WindowsServer2025/IIS-OOB-20261210/</code> (체크포인트 KB5043080 포함 2개 파일 모두 같은 폴더에)</td></tr>
+    <tr><td>2025 Hotpatch 등록 서버</td><td class="kb">KB5143588</td><td>10.0.26100.33922</td><td>—</td><td>Windows Update / Azure Update Manager로만 배포</td></tr>
+  </tbody>
+</table>
+<p class="muted">Server Core 설치도 같은 KB입니다. 설치 확인: <code>Get-HotFix -Id KB5143582</code> 또는 <code>(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR</code> 값이 수정 빌드의 마지막 자리 이상인지 확인.</p>
+
+<h2 id="order">2-2. 12/8 조치를 아직 안 한 서버: 둘 다 설치해야 하나, 12/10 것만 하면 되나?</h2>
+<div class="card warn">
+  <b>결론: 12/10 OOB만 설치하면 "OS 쪽"은 12/8분까지 다 포함되지만, NemesIIS(.NET Framework) 패치는 포함되지 않습니다.</b><br>
+  그래서 12/8 조치를 안 한 서버는 <b>① 12/10 OOB OS 누적 업데이트 + ② 12/8 .NET Framework 업데이트</b>, 이렇게 <b>두 가지</b>를 설치해야 합니다. 12/8 OS 누적 업데이트(2016의 KB5134786 등)는 따로 설치할 필요가 없습니다.
+</div>
+<p>왜 그런지:</p>
+<ul>
+  <li><b>OS 누적 업데이트(LCU)는 "누적"입니다.</b> 12/10 OOB(KB5143581/82/84/80)에는 12/8 Patch Tuesday OS 수정이 모두 들어 있습니다. MSRC도 "12/8 업데이트를 아직 설치하지 않았다면 OOB 누적 업데이트 하나로 두 묶음의 수정이 모두 적용되고 재부팅은 한 번이면 된다"고 안내합니다.</li>
+  <li><b>.NET Framework 누적 업데이트는 OS 업데이트와 별개 패키지입니다.</b> NemesIIS(CVE-2026-142748) 수정은 .NET Framework 업데이트(KB5137289 등)에 들어 있고, 12/10 OOB에는 들어 있지 않습니다. 12/10에 .NET Framework 쪽 새 패치는 나오지 않았으므로 12/8 것을 그대로 설치합니다.</li>
+  <li><b>예외: Server 2016 + .NET 3.5/4.6.2~4.7.2.</b> 2016에서는 이 버전들의 .NET 수정이 OS 누적 업데이트에 들어 있습니다. 그래서 KB5143581 하나로 NemesIIS와 IIS 취약점이 모두 해결됩니다. 2016에 .NET 4.8이 깔려 있으면 KB5137295를 추가로 설치해야 합니다.</li>
+</ul>
+
+<h3>12/8 미조치 서버가 설치할 것 (최종)</h3>
+<table>
+  <thead><tr><th>Windows Server</th><th>.NET Framework</th><th>① 12/10 IIS OOB (OS 누적)</th><th>② 12/8 .NET Framework</th><th>설치 안 해도 되는 것</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="2"><b>2016</b></td><td>4.6.2 ~ 4.7.2</td><td class="kb">KB5143581</td><td>— (①에 포함)</td><td>KB5134786</td></tr>
+    <tr><td>4.8</td><td class="kb">KB5143581</td><td class="kb">KB5137295</td><td>KB5134786</td></tr>
+    <tr><td rowspan="2"><b>2019</b></td><td>4.7.2</td><td class="kb">KB5143582</td><td class="kb">KB5137290</td><td>—</td></tr>
+    <tr><td>4.8</td><td class="kb">KB5143582</td><td class="kb">KB5137289</td><td>—</td></tr>
+    <tr><td rowspan="2"><b>2022</b></td><td>4.8</td><td class="kb">KB5143584</td><td class="kb">KB5137287</td><td>—</td></tr>
+    <tr><td>4.8.1</td><td class="kb">KB5143584</td><td class="kb">KB5137284</td><td>—</td></tr>
+    <tr><td><b>2025</b></td><td>4.8.1</td><td class="kb">(KB5043080) → KB5143580</td><td class="kb">KB5137282</td><td>—</td></tr>
+  </tbody>
+</table>
+<h3>순서와 재부팅</h3>
+<ol>
+  <li><b>12/10 OOB OS 누적 업데이트를 먼저 설치합니다.</b> 2025는 체크포인트 KB5043080이 없으면 그것부터 설치합니다(이미 설치된 경우가 많습니다).</li>
+  <li><b>이어서 .NET Framework 업데이트를 설치합니다.</b> 두 패키지 사이에 설치 순서 의존성은 없지만, OS → .NET 순서가 일반적입니다.</li>
+  <li><b>재부팅은 마지막에 한 번</b> 하면 됩니다. OS 업데이트 설치 후 "재부팅 대기" 상태 때문에 .NET 설치가 거부되면, 재부팅하고 나서 .NET을 설치하십시오.</li>
+  <li>재부팅 후 <code>Get-HotFix</code>로 두 KB가 모두 있는지, OS 빌드(UBR)와 <code>System.Web.dll</code> 버전이 수정 빌드 이상인지 확인합니다.</li>
+</ol>
+<p class="muted"><code>Install-NemesIISPatch.ps1</code>은 기본적으로 이 순서(OOB → .NET)대로 설치하고, 2016에서는 KB5134786을 자동으로 건너뜁니다. <b>12/8 조치를 이미 끝낸 서버</b>는 ① 12/10 OOB만 추가로 설치하면 됩니다(스크립트는 이미 설치된 .NET KB를 건너뜁니다).</p>
+
 <h2>3. 내 서버 확인</h2>
 <pre><code># OS 빌드 (14393=2016, 17763=2019, 20348=2022, 26100=2025)
 (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber
@@ -89,11 +147,13 @@ Get-WindowsFeature Web-Server, Web-Asp-Net, Web-Asp-Net45 | Format-Table Name, I
 <h2>4. 설치</h2>
 <h3>자동 (Install-NemesIISPatch.ps1)</h3>
 <p><code>patches</code> 폴더 전체를 서버에 복사한 뒤 관리자 PowerShell에서 실행합니다. OS 빌드와 .NET Release 값을 읽어 맞는 KB를 고르고, 이미 설치된 KB는 건너뜁니다.</p>
+<p>기본적으로 <b>IIS OOB(OS 누적 업데이트) → .NET Framework 패치</b> 순서로 둘 다 설치합니다. OOB를 빼려면 <code>-SkipIisOob</code>를 붙입니다. 2016은 OOB가 KB5134786을 대체하므로 KB5134786은 건너뜁니다.</p>
 <pre><code>Set-ExecutionPolicy -Scope Process Bypass
 .\Install-NemesIISPatch.ps1 -WhatIf     # 설치될 KB만 확인
 .\Install-NemesIISPatch.ps1             # 설치 (재부팅은 수동)
 .\Install-NemesIISPatch.ps1 -Restart    # 설치 후 자동 재부팅
-.\Install-NemesIISPatch.ps1 -UseWusa    # DISM 대신 wusa 사용</code></pre>
+.\Install-NemesIISPatch.ps1 -UseWusa    # DISM 대신 wusa 사용
+.\Install-NemesIISPatch.ps1 -SkipIisOob # 12/10 IIS OOB 제외, .NET 패치만</code></pre>
 <p>기본 설치 방식은 DISM입니다(wusa는 Windows Update 사전 검사 때문에 오프라인·WSUS 서버에서 수십 분 멈춘 것처럼 보일 수 있음). 15초마다 진행 상황을 출력하고, <code>-TimeoutMinutes</code>(기본 60)를 넘기면 중단하며, 로그는 <code>patches\logs\</code>에 남습니다.</p>
 <div class="card warn">스크립트는 Windows 실서버에서 테스트하지 않았습니다. 운영 적용 전에 테스트 서버에서 <code>-WhatIf</code>로 먼저 확인하십시오.</div>
 
@@ -125,6 +185,9 @@ DISM /Online /Add-Package /PackagePath:"&lt;파일&gt;.msu" /NoRestart</code></p
 <ul class="muted">
   <li><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748">MSRC — CVE-2026-142748</a> (CVRF API: <code>https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Dec</code>)</li>
   <li><a href="https://www.catalog.update.microsoft.com/">Microsoft Update Catalog</a></li>
+  <li><a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519">MSRC — CVE-2026-105519</a></li>
+  <li><a href="https://cert.europa.eu/publications/security-advisories/2026-024/">CERT-EU Advisory 2026-024</a></li>
+  <li><a href="https://support.microsoft.com/en-us/servicing/os/windows-server/2026/12/kb5143580-windows-server-2025-security-update">KB5143580 (Windows Server 2025 OOB)</a></li>
 </ul>
 </div>
 </body>
