@@ -134,6 +134,39 @@
 </ol>
 <p class="muted"><code>Install-NemesIISPatch.ps1</code>은 기본적으로 이 순서(OOB → .NET)대로 설치하고, 2016에서는 KB5134786을 자동으로 건너뜁니다. <b>12/8 조치를 이미 끝낸 서버</b>는 ① 12/10 OOB만 추가로 설치하면 됩니다(스크립트는 이미 설치된 .NET KB를 건너뜁니다).</p>
 
+<h2 id="byversion">2-3. Windows 버전별 전체 정리 (서버 + 클라이언트)</h2>
+<p>IIS는 Windows 10/11 클라이언트에서도 켤 수 있으므로 클라이언트 버전도 함께 정리했습니다. 출처는 MSRC CVRF 2026-Dec과 Update Catalog의 "이 업데이트가 대체하는 업데이트" 목록입니다(2026-12-11 조회).</p>
+
+<h3>업데이트 구조가 버전마다 다릅니다</h3>
+<table>
+  <thead><tr><th>구조</th><th>해당 버전</th><th>의미</th></tr></thead>
+  <tbody>
+    <tr><td><b>A. .NET 일부가 OS 롤업에 포함</b></td><td>Server 2016, Windows 10 1607</td>
+      <td>.NET 3.5 및 4.6.2~4.7.2 수정이 <b>OS 월간 누적 업데이트(롤업) 안에</b> 들어 있습니다. 그래서 12/8 KB5134786과 12/10 KB5143581 모두 NemesIIS 수정을 포함합니다. Update Catalog에서도 <b>KB5143581이 KB5134786을 대체</b>한다고 나옵니다. .NET 4.8만 별도 KB(KB5137295)입니다.</td></tr>
+    <tr><td><b>B. 체크포인트 누적 업데이트</b></td><td>Server 2025, Windows 11 24H2 / 25H2 / 26H2</td>
+      <td>OS 업데이트가 <b>체크포인트(KB5043080) + 최신 누적 업데이트(KB5143580)</b>의 msu 2개로 구성됩니다. 체크포인트가 없는 서버는 KB5043080부터 설치해야 하므로, 두 파일을 같은 폴더에 두고 순서대로 설치합니다.
+      <b>.NET은 OS 업데이트에 포함되지 않습니다.</b> KB5143580의 대체 목록(39건)에는 .NET 업데이트가 하나도 없으므로 KB5137282를 따로 설치해야 합니다. KB5137282는 Win11 24H2/25H2와 Server 2025가 <b>같은 KB 번호를 공유</b>합니다(OS별 파일은 다름).</td></tr>
+    <tr><td><b>C. OS와 .NET 완전 분리</b></td><td>Server 2019 / 2022, Windows 10 1809 / 21H2 / 22H2, Win11 26H1</td>
+      <td>OS 누적 업데이트와 .NET 누적 업데이트가 <b>각각 별도 KB</b>입니다. 두 가지를 모두 설치해야 합니다.</td></tr>
+  </tbody>
+</table>
+
+<h3>버전별 설치 KB</h3>
+<table>
+  <thead><tr><th>Windows</th><th>구조</th><th>① 12/10 IIS OOB (OS 누적)<br><span class="muted">수정 빌드 / 대체하는 12/8 KB</span></th><th>② NemesIIS .NET Framework (12/8)<br><span class="muted">설치된 .NET 버전별</span></th></tr></thead>
+  <tbody>
+    <tr><td><b>Server 2016</b><br>Win10 1607 (LTSB 2016)</td><td>A</td><td class="kb">KB5143581<br><span class="muted">14393.9784 / KB5134786 대체</span></td><td>3.5, 4.6.2~4.7.2: <b>①에 포함</b><br>4.8: <b>KB5137295</b></td></tr>
+    <tr><td><b>Server 2019</b><br>Win10 1809 (LTSC 2019)</td><td>C</td><td class="kb">KB5143582<br><span class="muted">17763.9625 / KB5134640 대체</span></td><td>3.5+4.7.2: <b>KB5137290</b><br>3.5+4.8: <b>KB5137289</b></td></tr>
+    <tr><td><b>Server 2022</b></td><td>C</td><td class="kb">KB5143584<br><span class="muted">20348.6019 / KB5133464 대체</span></td><td>3.5+4.8: <b>KB5137287</b><br>3.5+4.8.1: <b>KB5137284</b></td></tr>
+    <tr><td><b>Server 2025</b></td><td>B</td><td class="kb">(KB5043080) → KB5143580<br><span class="muted">26100.34034 / KB5134635 대체</span><br><span class="muted">Hotpatch 등록 서버: KB5143588 (26100.33922)</span></td><td>3.5+4.8.1: <b>KB5137282</b></td></tr>
+    <tr><td>Windows 10 21H2 / 22H2</td><td>C</td><td class="kb">KB5143583<br><span class="muted">19044/19045.7943 / KB5134642 대체</span></td><td>3.5+4.8: <b>KB5137288</b><br>3.5+4.8.1: <b>KB5137285</b></td></tr>
+    <tr><td>Windows 11 24H2 / 25H2</td><td>B</td><td class="kb">KB5143579<br><span class="muted">26100/26200.10251 / KB5135566 대체</span><br><span class="muted">Hotpatch: KB5143587</span></td><td>3.5+4.8.1: <b>KB5137282</b></td></tr>
+    <tr><td>Windows 11 26H2</td><td>B</td><td class="kb">KB5143579<br><span class="muted">26300.10251 / KB5135566 대체</span><br><span class="muted">Hotpatch: KB5143587</span></td><td>3.5+4.8.1: <b>KB5137299</b> (4.8.10011.0)</td></tr>
+    <tr><td>Windows 11 26H1</td><td>C</td><td class="kb">KB5143578<br><span class="muted">28000.3782 / KB5135564 대체</span></td><td>3.5: <b>KB5138063</b><br>4.8.1: <b>KB5137297</b></td></tr>
+  </tbody>
+</table>
+<p class="muted">이 저장소에는 <b>Server 2016~2025 x64</b> 파일만 들어 있습니다. 클라이언트용은 <a href="https://www.catalog.update.microsoft.com/">Update Catalog</a>에서 KB 번호로 받으십시오. Server 2019의 12/8 OS 누적 업데이트(KB5134640)와 2022의 KB5133464는 이 저장소에 없습니다. 12/10 OOB가 둘 다 대체하므로 받을 필요가 없습니다.</p>
+
 <h2>3. 내 서버 확인</h2>
 <pre><code># OS 빌드 (14393=2016, 17763=2019, 20348=2022, 26100=2025)
 (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber
